@@ -103,83 +103,6 @@ sidebarLayout(
           tags$li("How frequently do transmission categories change?")
         ),
         
-        # Exploratory Data Analysis tab
-        tabPanel(
-          "Exploratory Data Analysis",
-          
-          h3("Exploratory Data Analysis"),
-          
-          h4("Rt Transmission Trends Over Time"),
-          
-          p("Explore how respiratory disease transmission
-             changes across selected states and time periods."),
-          
-          plotOutput("trend_plot", height = "500px"),
-          
-          helpText("The shaded areas represent 95% uncertainty
-                    intervals. The dashed line represents Rt = 1."),
-          
-          tags$hr(),
-          
-          h4("Mean Rt by Disease and State"),
-          
-          p("Compare average estimated Rt values across
-             selected diseases and states."),
-          
-          plotOutput("mean_rt_plot", height = "450px"),
-          
-          helpText("Missing Rt estimates are excluded.
-                    Sample sizes are displayed below the mean values.
-                    Diseases may have different data availability,
-                    so comparisons should be interpreted cautiously."),
-          
-          tags$hr(),
-          
-          h4("Distribution of Rt Estimates"),
-          
-          p("Compare the median, variability, and distribution
-             of estimated Rt values across diseases and states."),
-          
-          plotOutput("boxplot_rt", height = "450px"),
-          
-          helpText("Each box represents the middle 50% of
-                    available daily Rt estimates. The horizontal
-                    line inside each box represents the median.
-                    Points beyond the whiskers indicate potential
-                    outliers. Missing estimates are excluded."),
-          
-          tags$hr(),
-          
-          h4("Transmission Category Distribution"),
-          
-          p("Compare the proportions of transmission categories
-             across selected diseases, states, and time periods."),
-          
-          plotOutput("category_plot", height = "450px"),
-          
-          helpText("Each bar represents 100% of the selected
-                    daily records for a disease and state.
-                    Not Estimated indicates that an estimate
-                    was not available and does not imply
-                    an absence of disease transmission."),
-          
-          tags$hr(),
-          
-          # Descriptive statistics
-          h4("Descriptive Statistics"),
-          
-          p("Summary statistics for the selected states,
-             diseases, and date range."),
-          
-          div(
-            style = "overflow-x: auto;",
-            tableOutput("summary_table")
-          ),
-          
-          helpText("Numerical statistics are calculated using
-                    available Rt estimates only. Missing percentages
-                    are calculated using all selected records.
-                    NA indicates insufficient or unavailable data.")
         tags$hr(),
         
         h4("Understanding Rt"),
@@ -272,7 +195,24 @@ sidebarLayout(
                   daily records for a disease and state.
                   Not Estimated indicates that an estimate
                   was not available and does not imply
-                  an absence of disease transmission.")
+                  an absence of disease transmission."),
+          tags$hr(),
+          
+          # Descriptive statistics
+          h4("Descriptive Statistics"),
+          
+          p("Summary statistics for the selected states,
+             diseases, and date range."),
+          
+          div(
+            style = "overflow-x: auto;",
+            tableOutput("summary_table")
+          ),
+          
+          helpText("Numerical statistics are calculated using
+                    available Rt estimates only. Missing percentages
+                    are calculated using all selected records.
+                    NA indicates insufficient or unavailable data.")
       ),
       
       # Statistical Analysis tab
@@ -462,6 +402,8 @@ output$trend_plot <- renderPlot({
       plot.title = element_text(face = "bold")
     )
   
+})
+
   # Descriptive statistics table
   output$summary_table <- renderTable({
     
@@ -482,23 +424,41 @@ output$trend_plot <- renderPlot({
         Missing = sum(is.na(median)),
         Missing_Pct = 100 * Missing / Total,
         
-        Mean = if (Valid > 0)
-          mean(median, na.rm = TRUE) else NA_real_,
+        Mean = if (Valid > 0) {
+          mean(median, na.rm = TRUE)
+        } else {
+          NA_real_
+        },
         
-        Median = if (Valid > 0)
-          median(median, na.rm = TRUE) else NA_real_,
+        Median = if (Valid > 0) {
+          median(median, na.rm = TRUE)
+        } else {
+          NA_real_
+        },
         
-        SD = if (Valid > 1)
-          sd(median, na.rm = TRUE) else NA_real_,
+        SD = if (Valid > 1) {
+          sd(median, na.rm = TRUE)
+        } else {
+          NA_real_
+        },
         
-        Min = if (Valid > 0)
-          min(median, na.rm = TRUE) else NA_real_,
+        Min = if (Valid > 0) {
+          min(median, na.rm = TRUE)
+        } else {
+          NA_real_
+        },
         
-        Max = if (Valid > 0)
-          max(median, na.rm = TRUE) else NA_real_,
+        Max = if (Valid > 0) {
+          max(median, na.rm = TRUE)
+        } else {
+          NA_real_
+        },
         
-        IQR = if (Valid > 0)
-          IQR(median, na.rm = TRUE) else NA_real_,
+        IQR = if (Valid > 0) {
+          IQR(median, na.rm = TRUE)
+        } else {
+          NA_real_
+        },
         
         .groups = "drop"
       ) %>%
@@ -525,9 +485,6 @@ output$trend_plot <- renderPlot({
   na = "NA",
   width = "100%"
   )
-  
-
-})
 
 # Mean Rt comparison by disease and state
 output$mean_rt_plot <- renderPlot({
