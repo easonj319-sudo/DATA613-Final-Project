@@ -195,7 +195,25 @@ ui <- fluidPage(
                     daily records for a disease and state.
                     Not Estimated indicates that an estimate
                     was not available and does not imply
-                    an absence of disease transmission.")
+                    an absence of disease transmission."),
+          
+          tags$hr(),
+          
+          # Descriptive statistics
+          h4("Descriptive Statistics"),
+          
+          p("Summary statistics for the selected states,
+             diseases, and date range."),
+          
+          div(
+            style = "overflow-x: auto;",
+            tableOutput("summary_table")
+          ),
+          
+          helpText("Numerical statistics are calculated using
+                    available Rt estimates only. Missing percentages
+                    are calculated using all selected records.
+                    NA indicates insufficient or unavailable data.")
         ),
         
         # Statistical Analysis tab
@@ -558,6 +576,70 @@ server <- function(input, output, session) {
       )
     
   })
+  
+  # Descriptive statistics table
+  output$summary_table <- renderTable({
+    
+    data <- filtered_data()
+    
+    validate(
+      need(
+        nrow(data) > 0,
+        "No records available for the selected filters."
+      )
+    )
+    
+    data %>%
+      group_by(state_name, disease) %>%
+      summarise(
+        Total = n(),
+        Valid = sum(!is.na(median)),
+        Missing = sum(is.na(median)),
+        Missing_Pct = 100 * Missing / Total,
+        
+        Mean = if (Valid > 0)
+          mean(median, na.rm = TRUE) else NA_real_,
+        
+        Median = if (Valid > 0)
+          median(median, na.rm = TRUE) else NA_real_,
+        
+        SD = if (Valid > 1)
+          sd(median, na.rm = TRUE) else NA_real_,
+        
+        Min = if (Valid > 0)
+          min(median, na.rm = TRUE) else NA_real_,
+        
+        Max = if (Valid > 0)
+          max(median, na.rm = TRUE) else NA_real_,
+        
+        IQR = if (Valid > 0)
+          IQR(median, na.rm = TRUE) else NA_real_,
+        
+        .groups = "drop"
+      ) %>%
+      mutate(
+        Missing_Pct = paste0(
+          sprintf("%.1f", Missing_Pct), "%"
+        )
+      ) %>%
+      rename(
+        State = state_name,
+        Disease = disease,
+        `Missing %` = Missing_Pct,
+        `Mean Rt` = Mean,
+        `Median Rt` = Median
+      ) %>%
+      arrange(State, Disease)
+    
+  },
+  striped = TRUE,
+  bordered = TRUE,
+  hover = TRUE,
+  spacing = "s",
+  digits = 3,
+  na = "NA",
+  width = "100%"
+  )
   
 }
 
