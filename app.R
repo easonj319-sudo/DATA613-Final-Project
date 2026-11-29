@@ -140,7 +140,18 @@ ui <- fluidPage(
         # Exploratory Data Analysis tab
         tabPanel(
           "Exploratory Data Analysis",
-          h3("Exploratory Data Analysis")
+          
+          h3("Exploratory Data Analysis"),
+          
+          h4("Rt Transmission Trends Over Time"),
+          
+          p("Explore how respiratory disease transmission
+             changes across selected states and time periods."),
+          
+          plotOutput("trend_plot", height = "500px"),
+          
+          helpText("The shaded areas represent 95% uncertainty
+                    intervals. The dashed line represents Rt = 1.")
         ),
         
         # Statistical Analysis tab
@@ -161,7 +172,6 @@ ui <- fluidPage(
     )
   )
 )
-
 
 # Server logic
 server <- function(input, output, session) {
@@ -202,8 +212,91 @@ server <- function(input, output, session) {
     
   })
   
+  # Rt transmission trends over time
+  output$trend_plot <- renderPlot({
+    
+    plot_data <- filtered_data() %>%
+      arrange(state_name, disease, target_date) %>%
+      group_by(state_name, disease) %>%
+      mutate(
+        segment = cumsum(
+          is.na(median) |
+            coalesce(
+              as.numeric(target_date - lag(target_date)) > 1,
+              FALSE
+            )
+        )
+      ) %>%
+      ungroup()
+    
+    validate(
+      need(
+        any(!is.na(plot_data$median)),
+        "No valid Rt estimates for the selected filters."
+      )
+    )
+    
+    ggplot(
+      plot_data,
+      aes(
+        x = target_date,
+        y = median,
+        color = disease,
+        fill = disease,
+        group = interaction(disease, segment)
+      )
+    ) +
+      geom_ribbon(
+        aes(ymin = lower_95, ymax = upper_95),
+        alpha = 0.15,
+        color = NA,
+        na.rm = TRUE
+      ) +
+      geom_line(
+        linewidth = 0.9,
+        na.rm = TRUE
+      ) +
+      geom_point(
+        size = 0.8,
+        na.rm = TRUE
+      ) +
+      geom_hline(
+        yintercept = 1,
+        linetype = "dashed",
+        color = "gray40"
+      ) +
+      facet_wrap(~ state_name) +
+      scale_color_manual(
+        values = c(
+          "COVID-19" = "#D55E00",
+          "Influenza" = "#0072B2",
+          "RSV" = "#009E73"
+        )
+      ) +
+      scale_fill_manual(
+        values = c(
+          "COVID-19" = "#D55E00",
+          "Influenza" = "#0072B2",
+          "RSV" = "#009E73"
+        )
+      ) +
+      labs(
+        title = "Respiratory Disease Transmission Trends",
+        x = "Date",
+        y = "Estimated Rt",
+        color = "Disease",
+        fill = "Disease",
+        caption = "Source: CDC Epidemic Trends and Rt"
+      ) +
+      theme_minimal(base_size = 13) +
+      theme(
+        legend.position = "bottom",
+        plot.title = element_text(face = "bold")
+      )
+    
+  })
+  
 }
-
 
 # Run the application
 shinyApp(ui = ui, server = server)
