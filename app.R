@@ -230,18 +230,18 @@ sidebarLayout(
         h4("Q1 & Q2: Differences Across Diseases & Highest Estimated Rt"),
         p(
           "Summarizes mean, SD, median, IQR, peak Rt, and mean p_growing by disease, ",
-          "and tests whether daily median Rt differs significantly across selected diseases."
+          "and compares diseases on matching state-date records. Comparisons are descriptive, not significance tests."
         ),
         tableOutput("stat_disease_summary"),
         verbatimTextOutput("stat_disease_kw"),
-        tableOutput("stat_disease_pairwise"),
+        div(style = "overflow-x: auto;", tableOutput("stat_disease_pairwise")),
         tags$hr(),
         
         # Q3: transmission trends
         h4("Q3: Transmission Trends Over Time"),
         p(
-          "Fits a generalized additive model (GAM) with a cyclic day-of-year spline ",
-          "to evaluate seasonal variation in median Rt across the selected window."
+          "Fits a separate descriptive GAM to log Rt for each state and disease. ",
+          "Curves are restricted to observed dates; the available data cannot establish annual seasonality."
         ),
         plotOutput("stat_time_plot", height = "420px"),
         verbatimTextOutput("stat_time_model"),
@@ -250,8 +250,8 @@ sidebarLayout(
         # Q4: Difference across states
         h4("Q4: Differences Across States"),
         p(
-          "Compares median Rt, IQR, and peak Rt across states and runs a ",
-          "Kruskal-Wallis test when two or more states are selected."
+          "Compares median Rt, IQR, and peak Rt across states and calculates ",
+          "pairwise differences on matching disease-date records."
         ),
         verbatimTextOutput("stat_state_kw"),
         tableOutput("stat_state_summary"),
@@ -262,7 +262,7 @@ sidebarLayout(
         h4("Q5: Frequency of Transmission Category Changes"),
         p(
           "Counts consecutive changes in transmission category within each state and ",
-          "disease (excluding NA and 'Not Estimated') and reports switches per 100 valid days."
+          "disease, using only adjacent calendar days with valid categories. Rates are per 100 eligible day pairs."
         ),
         tableOutput("stat_transition_table"),
         plotOutput("stat_transition_plot", height = "400px")
@@ -727,7 +727,7 @@ output$stat_disease_summary <- renderTable({
       peak_rt = max(median),
       peak_date = as.character(target_date[which.max(median)][1]),
       mean_p_growing = if ("p_growing" %in% names(df)) {
-        mean(p_growing, na.rm = TRUE)
+        if (any(!is.na(p_growing))) mean(p_growing, na.rm = TRUE) else NA_real_
       } else {
         NA_real_
       },
@@ -736,128 +736,89 @@ output$stat_disease_summary <- renderTable({
     arrange(desc(peak_rt))
 }, digits = 3)
 
-# Q1: Kruskal-Wallis test across diseases
-output$stat_disease_kw <- renderPrint({
-  df <- stat_valid_data()
-  validate(need(nrow(df) > 0, "No valid Rt estimates available."))
-  if (n_distinct(df$disease) < 2) {
-    cat("Select at least 2 diseases to run a Kruskal-Wallis test across diseases.\n")
-  } else {
-    print(kruskal.test(median ~ disease, data = df))
-  }
-})
+# Matched descriptive comparisons (no independence assumption for p-values)
+matched_comparison <- function(df, group_var, match_vars) {
+  groups <- sort(unique(df[[group_var]]))
+  if (length(groups) < 2) return(tibble())
+  pairs <- combn(groups, 2, simplify = FALSE)
+  map_dfr(pairs, function(pair) {
+    a <- df[df[[group_var]] == pair[1], ] %>%
+      select(all_of(match_vars), rt_a = median)
+    b <- df[df[[group_var]] == pair[2], ] %>%
+      select(all_of(match_vars), rt_b = median)
+    matched <- inner_join(a, b, by = match_vars)
+    tibble(
+      Group_1 = pair[1], Group_2 = pair[2],
+      Matched_records = nrow(matched),
+      Mean_difference = if (nrow(matched) > 0) mean(matched$rt_a - matched$rt_b) else NA_real_,
+      Median_difference = if (nrow(matched) > 0) median(matched$rt_a - matched$rt_b) else NA_real_
+    )
+  })
+}
 
-# Q1: Pairwise Wilcoxon post-hoc comparisons
+output$stat_disease_kw <- renderPrint({
+  cat("Matched descriptive comparisons: Group 1 minus Group 2.\n",
+      "Only shared state-date records are used.\n",
+      "Daily Rt estimates are serially dependent; no independent-sample p-values are reported.", sep = "")
+})
 output$stat_disease_pairwise <- renderTable({
   df <- stat_valid_data()
-  validate(need(n_distinct(df$disease) >= 2, NULL))
-  pw <- pairwise.wilcox.test(
-    x = df$median,
-    g = df$disease,
-    p.adjust.method = "BH"
-  )
-  
-  as.data.frame(as.table(pw$p.value), stringsAsFactors = FALSE) %>%
-    filter(!is.na(Freq)) %>%
-    rename(
-      disease_1 = Var1,
-      disease_2 = Var2,
-      adj_p_value = Freq
-    )
-}, digits = 4)
+  validate(need(n_distinct(df$disease) >= 2, "Select at least two diseases with valid estimates."))
+  matched_comparison(df, "disease", c("state_name", "target_date"))
+}, digits = 3, na = "NA")
 
-# Helper: fit cyclic seasonal GAM for Q3
-stat_seasonal_gam <- reactive({
-  df <- stat_valid_data() %>%
-    mutate(
-      disease = factor(disease),
-      doy = lubridate::yday(target_date)
-    )
-  
-  validate(
-    need(
-      nrow(df) >= 15 && n_distinct(df$doy) >= 6,
-      "Not enough observations across distinct calendar days to fit seasonal curve."
-    )
-  )
-  
-  k_val <- min(12, max(4, n_distinct(df$doy) - 1))
-  
-  if (n_distinct(df$disease) >= 2) {
-    mgcv::gam(
-      median ~ disease + s(doy, by = disease, bs = "cc", k = k_val),
-      data = df,
-      knots = list(doy = c(0.5, 366.5)),
-      method = "REML"
-    )
-  } else {
-    mgcv::gam(
-      median ~ s(doy, bs = "cc", k = k_val),
-      data = df,
-      knots = list(doy = c(0.5, 366.5)),
-      method = "REML"
-    )
-  }
+# Q3: fit descriptive non-cyclic GAMs separately by state and disease
+stat_smooth_data <- reactive({
+  df <- stat_valid_data() %>% filter(is.finite(median), median > 0)
+  validate(need(nrow(df) > 0, "No positive Rt estimates available."))
+  df %>% group_by(state_name, disease) %>% group_modify(~ {
+    d <- arrange(.x, target_date)
+    nd <- n_distinct(d$target_date)
+    if (nd < 6) return(tibble(target_date = as.Date(character()), fit = numeric()))
+    d$day <- as.numeric(d$target_date - min(d$target_date))
+    k_val <- min(8L, nd - 1L)
+    fit <- tryCatch(mgcv::gam(log(median) ~ s(day, k = k_val),
+                              data = d, method = "REML"), error = function(e) NULL)
+    if (is.null(fit)) return(tibble(target_date = as.Date(character()), fit = numeric()))
+    tibble(target_date = d$target_date,
+           fit = exp(as.numeric(predict(fit, newdata = d))))
+  }) %>% ungroup() %>% arrange(state_name, disease, target_date) %>%
+    group_by(state_name, disease) %>%
+    mutate(segment = cumsum(coalesce(as.numeric(target_date - lag(target_date)) > 1, FALSE))) %>%
+    ungroup()
 })
 
-# Q3: Seasonal curve plot
 output$stat_time_plot <- renderPlot({
-  gam_fit <- stat_seasonal_gam()
-  df <- stat_valid_data()
-  
-  grid_df <- expand_grid(
-    disease = factor(unique(df$disease), levels = levels(factor(df$disease))),
-    doy = seq(1, 365, by = 1)
-  )
-  
-  preds <- predict(gam_fit, newdata = grid_df, se.fit = TRUE)
-  
-  plot_df <- grid_df %>%
-    mutate(
-      disease = as.character(disease),
-      fit = as.numeric(preds$fit),
-      se = as.numeric(preds$se.fit),
-      lower = fit - 1.96 * se,
-      upper = fit + 1.96 * se,
-      approx_date = as.Date(doy - 1, origin = "2024-01-01")
-    )
-  
-  ggplot(plot_df, aes(x = approx_date, y = fit, color = disease, fill = disease)) +
+  plot_df <- stat_smooth_data()
+  validate(need(nrow(plot_df) > 0, "At least six valid dates per state and disease are needed for a smooth."))
+  ggplot(plot_df, aes(target_date, fit, color = disease,
+                      group = interaction(disease, segment))) +
     geom_hline(yintercept = 1, linetype = "dashed", color = "gray40") +
-    geom_ribbon(aes(ymin = lower, ymax = upper), alpha = 0.15, color = NA) +
-    geom_line(linewidth = 1) +
-    scale_x_date(date_labels = "%b", date_breaks = "1 month") +
-    scale_color_manual(
-      values = c("COVID-19" = "#D55E00", "Influenza" = "#0072B2", "RSV" = "#009E73")
-    ) +
-    scale_fill_manual(
-      values = c("COVID-19" = "#D55E00", "Influenza" = "#0072B2", "RSV" = "#009E73")
-    ) +
-    labs(
-      title = "Seasonal Pattern in Median Rt Across Calendar Year",
-      x = "Month of Year",
-      y = "Predicted Median Rt",
-      color = "Disease",
-      fill = "Disease",
-      caption = "GAM cyclic day-of-year smooth (approximate 95% CI)"
-    ) +
+    geom_point(data = stat_valid_data(), aes(x = target_date, y = median, color = disease),
+               inherit.aes = FALSE, alpha = 0.25, size = 0.8) +
+    geom_line(linewidth = 1) + facet_wrap(~ state_name) +
+    scale_color_manual(values = c("COVID-19" = "#D55E00", "Influenza" = "#0072B2", "RSV" = "#009E73")) +
+    labs(title = "Smoothed Transmission Trends", x = "Date", y = "Estimated Rt",
+         color = "Disease", caption = "Descriptive GAM on log Rt; no extrapolation or inferential intervals") +
     theme_minimal(base_size = 13) +
     theme(legend.position = "bottom", plot.title = element_text(face = "bold"))
 })
-# Q3: GAM model output
 output$stat_time_model <- renderPrint({
-  print(summary(stat_seasonal_gam()))
+  d <- stat_smooth_data()
+  cat("Separate non-cyclic GAMs on log Rt (REML).\n",
+      "Curves are evaluated only on observed dates.\n",
+      "Temporal dependence is not modeled; no inferential p-values or confidence intervals are reported.\n",
+      "The available window cannot establish annual seasonality.\n\n", sep = "")
+  print(d %>% count(state_name, disease, name = "Fitted_dates"))
 })
 
-# Q4: Kruskal-Wallis test across states
 output$stat_state_kw <- renderPrint({
   df <- stat_valid_data()
-  validate(need(nrow(df) > 0, "No valid Rt estimates available."))
-  
   if (n_distinct(df$state_name) < 2) {
-    cat("Select at least 2 states in the sidebar to test differences across states.\n")
+    cat("Select at least two states with valid estimates to compare states.")
   } else {
-    print(kruskal.test(median ~ state_name, data = df))
+    cat("Matched descriptive differences: Group 1 minus Group 2, within shared disease-date records.\n")
+    print(as.data.frame(matched_comparison(df, "state_name", c("disease", "target_date"))), row.names = FALSE)
   }
 })
 
@@ -882,17 +843,20 @@ output$stat_state_summary <- renderTable({
 stat_transitions <- reactive({
   req(filtered_data())
   filtered_data() %>%
-    filter(!is.na(category), category != "Not Estimated") %>%
     arrange(state_name, disease, target_date) %>%
     group_by(state_name, disease) %>%
+    mutate(
+      valid = !is.na(category) & category != "Not Estimated",
+      eligible = coalesce(valid & lag(valid) &
+        as.numeric(target_date - lag(target_date)) == 1, FALSE),
+      changed = coalesce(eligible & category != lag(category), FALSE)
+    ) %>%
     summarise(
-      valid_days = n(),
-      category_switches = sum(as.character(category) != lag(as.character(category)), na.rm = TRUE),
-      switches_per_100_days = if_else(
-        valid_days > 1,
-        (category_switches / (valid_days - 1)) * 100,
-        NA_real_
-      ),
+      valid_days = sum(valid),
+      eligible_pairs = sum(eligible),
+      category_switches = sum(changed),
+      switches_per_100_pairs = if (eligible_pairs > 0)
+        100 * category_switches / eligible_pairs else NA_real_,
       .groups = "drop"
     )
 })
@@ -904,20 +868,20 @@ output$stat_transition_table <- renderTable({
 }, digits = 2)
 
 output$stat_transition_plot <- renderPlot({
-  tdf <- stat_transitions() %>% filter(!is.na(switches_per_100_days))
+  tdf <- stat_transitions() %>% filter(!is.na(switches_per_100_pairs))
   validate(need(nrow(tdf) > 0, "Not enough category observations to plot switch rates."))
   
-  ggplot(tdf, aes(x = disease, y = switches_per_100_days, fill = disease)) +
+  ggplot(tdf, aes(x = disease, y = switches_per_100_pairs, fill = disease)) +
     geom_col(width = 0.6, alpha = 0.85) +
     facet_wrap(~ state_name) +
     scale_fill_manual(
       values = c("COVID-19" = "#D55E00", "Influenza" = "#0072B2", "RSV" = "#009E73")
     ) +
     labs(
-      title = "Transmission Category Switches per 100 Valid Days",
+      title = "Transmission Category Switches per 100 Eligible Day Pairs",
       x = "Disease",
-      y = "Switches per 100 Valid Days",
-      caption = "Excludes NA and 'Not Estimated' categories"
+      y = "Switches per 100 Eligible Day Pairs",
+      caption = "Only consecutive calendar days with valid categories"
     ) +
     theme_minimal(base_size = 13) +
     theme(legend.position = "none", plot.title = element_text(face = "bold"))
