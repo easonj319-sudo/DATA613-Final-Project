@@ -60,6 +60,14 @@ ui <- fluidPage(
       
       tags$hr(),
       
+      h4("Data Summary"),
+      
+      textOutput("record_count"),
+      
+      textOutput("valid_count"),
+      
+      tags$hr(),
+      
       helpText("Data Source: CDC"),
       
       width = 3
@@ -154,10 +162,48 @@ ui <- fluidPage(
   )
 )
 
+
 # Server logic
 server <- function(input, output, session) {
   
+  # Reactive data filtering
+  filtered_data <- reactive({
+    
+    respiratory_data %>%
+      filter(
+        state_name %in% input$states,
+        disease %in% input$diseases,
+        target_date >= input$dates[1],
+        target_date <= input$dates[2]
+      )
+    
+  })
+  
+  # Display the number of selected records
+  output$record_count <- renderText({
+    
+    paste(
+      "Selected records:",
+      format(nrow(filtered_data()), big.mark = ",")
+    )
+    
+  })
+  
+  # Display the number of valid Rt estimates
+  output$valid_count <- renderText({
+    
+    paste(
+      "Valid Rt estimates:",
+      format(
+        sum(!is.na(filtered_data()$median)),
+        big.mark = ","
+      )
+    )
+    
+  })
+  
 }
+
 
 # Run the application
 shinyApp(ui = ui, server = server)
