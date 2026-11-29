@@ -180,7 +180,22 @@ ui <- fluidPage(
                     available daily Rt estimates. The horizontal
                     line inside each box represents the median.
                     Points beyond the whiskers indicate potential
-                    outliers. Missing estimates are excluded.")
+                    outliers. Missing estimates are excluded."),
+          
+          tags$hr(),
+          
+          h4("Transmission Category Distribution"),
+          
+          p("Compare the proportions of transmission categories
+             across selected diseases, states, and time periods."),
+          
+          plotOutput("category_plot", height = "450px"),
+          
+          helpText("Each bar represents 100% of the selected
+                    daily records for a disease and state.
+                    Not Estimated indicates that an estimate
+                    was not available and does not imply
+                    an absence of disease transmission.")
         ),
         
         # Statistical Analysis tab
@@ -449,6 +464,97 @@ server <- function(input, output, session) {
       theme(
         legend.position = "none",
         plot.title = element_text(face = "bold")
+      )
+    
+  })
+  
+  # Transmission category distribution
+  output$category_plot <- renderPlot({
+    
+    category_data <- filtered_data() %>%
+      mutate(
+        category = coalesce(category, "Not Estimated"),
+        category = factor(
+          category,
+          levels = c(
+            "Growing",
+            "Likely Growing",
+            "Not Changing",
+            "Likely Declining",
+            "Declining",
+            "Not Estimated"
+          )
+        )
+      ) %>%
+      count(state_name, disease, category, name = "n") %>%
+      group_by(state_name, disease) %>%
+      mutate(
+        proportion = n / sum(n),
+        label = if_else(
+          proportion >= 0.05,
+          scales::percent(proportion, accuracy = 1),
+          ""
+        )
+      ) %>%
+      ungroup()
+    
+    validate(
+      need(
+        nrow(category_data) > 0,
+        "No records available for the selected filters."
+      )
+    )
+    
+    ggplot(
+      category_data,
+      aes(
+        x = disease,
+        y = proportion,
+        fill = category
+      )
+    ) +
+      geom_col(
+        width = 0.65,
+        color = "white",
+        linewidth = 0.3
+      ) +
+      geom_text(
+        aes(label = label),
+        position = position_stack(vjust = 0.5),
+        size = 3.5,
+        color = "black"
+      ) +
+      facet_wrap(~ state_name) +
+      scale_fill_manual(
+        values = c(
+          "Growing" = "#D73027",
+          "Likely Growing" = "#FC8D59",
+          "Not Changing" = "#E9C46A",
+          "Likely Declining" = "#91CF60",
+          "Declining" = "#1A9850",
+          "Not Estimated" = "#BDBDBD"
+        ),
+        drop = FALSE
+      ) +
+      scale_y_continuous(
+        labels = scales::label_percent(),
+        breaks = seq(0, 1, 0.25),
+        expand = expansion(mult = c(0, 0.02))
+      ) +
+      labs(
+        title = "Transmission Category Distribution",
+        x = "Disease",
+        y = "Percentage of Daily Records",
+        fill = "Transmission Category",
+        caption = "Source: CDC Epidemic Trends and Rt"
+      ) +
+      theme_minimal(base_size = 13) +
+      theme(
+        legend.position = "bottom",
+        plot.title = element_text(face = "bold")
+      ) +
+      guides(
+        fill = guide_legend(nrow = 2, byrow = TRUE)
       )
     
   })
