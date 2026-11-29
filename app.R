@@ -151,7 +151,21 @@ ui <- fluidPage(
           plotOutput("trend_plot", height = "500px"),
           
           helpText("The shaded areas represent 95% uncertainty
-                    intervals. The dashed line represents Rt = 1.")
+                    intervals. The dashed line represents Rt = 1."),
+          
+          tags$hr(),
+          
+          h4("Mean Rt by Disease and State"),
+          
+          p("Compare average estimated Rt values across
+             selected diseases and states."),
+          
+          plotOutput("mean_rt_plot", height = "450px"),
+          
+          helpText("Missing Rt estimates are excluded.
+                    Sample sizes are displayed below the mean values.
+                    Diseases may have different data availability,
+                    so comparisons should be interpreted cautiously.")
         ),
         
         # Statistical Analysis tab
@@ -291,6 +305,78 @@ server <- function(input, output, session) {
       theme_minimal(base_size = 13) +
       theme(
         legend.position = "bottom",
+        plot.title = element_text(face = "bold")
+      )
+    
+  })
+  
+  # Mean Rt comparison by disease and state
+  output$mean_rt_plot <- renderPlot({
+    
+    mean_data <- filtered_data() %>%
+      filter(!is.na(median)) %>%
+      group_by(state_name, disease) %>%
+      summarise(
+        mean_rt = mean(median),
+        n = n(),
+        .groups = "drop"
+      )
+    
+    validate(
+      need(
+        nrow(mean_data) > 0,
+        "No valid Rt estimates for the selected filters."
+      )
+    )
+    
+    ggplot(
+      mean_data,
+      aes(
+        x = disease,
+        y = mean_rt,
+        fill = disease
+      )
+    ) +
+      geom_col(
+        width = 0.65,
+        alpha = 0.85
+      ) +
+      geom_hline(
+        yintercept = 1,
+        linetype = "dashed",
+        color = "gray40"
+      ) +
+      geom_text(
+        aes(
+          label = paste0(
+            sprintf("%.3f", mean_rt),
+            "\n(n = ", n, ")"
+          )
+        ),
+        vjust = -0.3,
+        size = 3.5
+      ) +
+      facet_wrap(~ state_name) +
+      scale_fill_manual(
+        values = c(
+          "COVID-19" = "#D55E00",
+          "Influenza" = "#0072B2",
+          "RSV" = "#009E73"
+        )
+      ) +
+      scale_y_continuous(
+        expand = expansion(mult = c(0, 0.18))
+      ) +
+      labs(
+        title = "Mean Rt by Disease and State",
+        x = "Disease",
+        y = "Mean Estimated Rt",
+        fill = "Disease",
+        caption = "Source: CDC Epidemic Trends and Rt"
+      ) +
+      theme_minimal(base_size = 13) +
+      theme(
+        legend.position = "none",
         plot.title = element_text(face = "bold")
       )
     
