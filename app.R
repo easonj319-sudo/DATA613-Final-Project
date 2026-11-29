@@ -165,7 +165,22 @@ ui <- fluidPage(
           helpText("Missing Rt estimates are excluded.
                     Sample sizes are displayed below the mean values.
                     Diseases may have different data availability,
-                    so comparisons should be interpreted cautiously.")
+                    so comparisons should be interpreted cautiously."),
+          
+          tags$hr(),
+          
+          h4("Distribution of Rt Estimates"),
+          
+          p("Compare the median, variability, and distribution
+             of estimated Rt values across diseases and states."),
+          
+          plotOutput("boxplot_rt", height = "450px"),
+          
+          helpText("Each box represents the middle 50% of
+                    available daily Rt estimates. The horizontal
+                    line inside each box represents the median.
+                    Points beyond the whiskers indicate potential
+                    outliers. Missing estimates are excluded.")
         ),
         
         # Statistical Analysis tab
@@ -371,6 +386,62 @@ server <- function(input, output, session) {
         title = "Mean Rt by Disease and State",
         x = "Disease",
         y = "Mean Estimated Rt",
+        fill = "Disease",
+        caption = "Source: CDC Epidemic Trends and Rt"
+      ) +
+      theme_minimal(base_size = 13) +
+      theme(
+        legend.position = "none",
+        plot.title = element_text(face = "bold")
+      )
+    
+  })
+  
+  # Distribution of Rt estimates
+  output$boxplot_rt <- renderPlot({
+    
+    box_data <- filtered_data() %>%
+      filter(!is.na(median))
+    
+    validate(
+      need(
+        nrow(box_data) > 0,
+        "No valid Rt estimates for the selected filters."
+      )
+    )
+    
+    ggplot(
+      box_data,
+      aes(
+        x = disease,
+        y = median,
+        fill = disease
+      )
+    ) +
+      geom_boxplot(
+        width = 0.6,
+        alpha = 0.75,
+        outlier.shape = 16,
+        outlier.size = 2,
+        outlier.alpha = 0.6
+      ) +
+      geom_hline(
+        yintercept = 1,
+        linetype = "dashed",
+        color = "gray40"
+      ) +
+      facet_wrap(~ state_name) +
+      scale_fill_manual(
+        values = c(
+          "COVID-19" = "#D55E00",
+          "Influenza" = "#0072B2",
+          "RSV" = "#009E73"
+        )
+      ) +
+      labs(
+        title = "Distribution of Rt Estimates by Disease",
+        x = "Disease",
+        y = "Estimated Rt",
         fill = "Disease",
         caption = "Source: CDC Epidemic Trends and Rt"
       ) +
