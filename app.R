@@ -271,7 +271,119 @@ sidebarLayout(
       # Data and Ethics tab
       tabPanel(
         "Data and Ethics",
-        h3("Data Source and Ethical Considerations")
+        h3("Data Source and Ethical Considerations"),
+        tags$hr(),
+        
+        h4("1. Data Source"),
+        p("This application uses publicly available, aggregated respiratory disease
+           transmission estimates from the Centers for Disease Control and Prevention
+           (CDC) Epidemic Trends and Rt dataset. The dataset covers COVID-19,
+           Influenza, and Respiratory Syncytial Virus (RSV) across all 50 U.S. states
+           and Washington, D.C., with target dates spanning August 5 to November 17,
+           2026."),
+        p(
+          "Original dataset portal: ",
+          tags$a(
+            "CDC Epidemic Trends and Rt Dataset",
+            href = "https://data.cdc.gov/d/ahfs-x44r",
+            target = "_blank"
+          )
+        ),
+        
+        tags$hr(),
+        
+        h4("2. Data Collection"),
+        p("The full CDC dataset contains approximately 4.3 million records across
+           national, state, and local geographic levels. To focus on state-level
+           transmission comparisons and keep the application responsive, we used the
+           CDC API to extract state-level records only, resulting in 68,697 raw
+           records across 16 variables stored in respiratory_raw.csv."),
+        
+        tags$hr(),
+        
+        h4("3. Data Cleaning and Preparation"),
+        p("Data cleaning and preparation were performed reproducibly in R using
+           tidyverse packages, as documented in data_cleaning.R. We standardized
+           origin_date and target_date formats, zero-padded two-digit state FIPS
+           codes, and removed records missing essential identifiers. Because the CDC
+           publishes multiple model runs across different origin dates for the same
+           target date, we grouped observations by state, disease, and target date
+           and retained only the most recent estimate based on origin_date to avoid
+           counting duplicate estimates for the same observation."),
+        p("The final cleaned dataset retains 11 relevant variables while preserving
+           missing Rt estimates, transmission categories, and 95% uncertainty
+           intervals. This process reduced the dataset from 68,697 raw records to
+           16,065 unique state-disease-date records, which are stored in
+           respiratory_clean.csv and verified to contain no duplicate records."),
+        
+        tags$hr(),
+        
+        h4("4. Missing Data"),
+        p("Of the 16,065 total records in the cleaned dataset, 9,316 (58.0%) have
+           valid numerical Rt estimates and 6,749 (42.0%) are missing numerical Rt
+           values. Missing estimates are excluded from numerical calculations, trend
+           lines, and smoothed curves, but are retained for transmission category
+           distributions and data availability summaries."),
+        p("Records labeled as Not Estimated indicate that a numerical estimate
+           was unavailable, not zero
+           transmission or the absence of disease. Because data availability varies
+           across diseases, states, and time periods, cross-group comparisons should
+           be interpreted with caution."),
+        
+        tags$hr(),
+        
+        h4("5. Data and Statistical Limitations"),
+        p("Estimated Rt values describe the direction and pace of transmission
+           dynamics rather than actual infection counts, hospitalization rates, or
+           disease severity. Because Rt values are model-based estimates, they carry
+           statistical uncertainty and may be affected by reporting lags and changes
+           in healthcare-seeking behavior."),
+        p("Consecutive daily Rt observations within a state and disease are
+           temporally dependent, so disease and state comparisons use matched
+           records and are descriptive rather than inferential. Generalized Additive
+           Model (GAM) curves are restricted strictly to observed dates to avoid
+           unsupported extrapolation, and the available observation window is
+           insufficient to establish annual seasonality. In addition, transmission
+           category changes are calculated only between consecutive calendar days
+           that both have valid categories."),
+        
+        tags$hr(),
+        
+        h4("6. Ethical Considerations"),
+        p("The dataset is publicly released by the CDC in aggregated state-level
+           form and contains no personally identifiable information or individual
+           patient records. Missing values, sample sizes, and 95% uncertainty
+           intervals are presented transparently so users can evaluate data
+           reliability alongside point estimates."),
+        p("Users should acknowledge data limitations and potential reporting biases
+           while avoiding misleading interpretations, unsupported causal claims, or
+           exaggerated conclusions. This application is intended strictly for
+           educational and research exploration and should not be used as medical
+           advice or clinical guidance."),
+        
+        tags$hr(),
+        
+        h4("7. References"),
+        p(
+          "Centers for Disease Control and Prevention (2026). ",
+          tags$a(
+            "CDC Epidemic Trends and Rt Dataset",
+            href = "https://data.cdc.gov/d/ahfs-x44r",
+            target = "_blank"
+          ),
+          " | ",
+          tags$a(
+            "CDC Current Epidemic Trends",
+            href = "https://www.cdc.gov/cfa-modeling-and-forecasting/rt-estimates/index.html",
+            target = "_blank"
+          ),
+          " | ",
+          tags$a(
+            "CDC Behind the Model",
+            href = "https://www.cdc.gov/cfa-behind-the-model/php/data-research/rt-estimates/index.html",
+            target = "_blank"
+          )
+        )
       )
       
     ),
