@@ -23,11 +23,33 @@ theme = bs_theme(
   bootswatch = "flatly"
 ),
 
-titlePanel("U.S. Respiratory Disease Transmission Explorer"),
+tags$head(tags$style(HTML("
+  body { background: #f2f6f8; color: #233747; }
+  .app-header { background: #203b52; color: white; padding: 24px 28px;
+    margin: 16px 0 22px; border-radius: 12px; }
+  .app-header h1 { font-size: clamp(24px, 3vw, 34px); margin: 0 0 8px; font-weight: 600; }
+  .app-header p { margin: 0; color: #d7e7ef; }
+  .well { background: white; border: 1px solid #dbe5eb; border-radius: 12px;
+    padding: 20px; box-shadow: 0 2px 8px rgba(32,59,82,.05); }
+  .app-main { background: white; border: 1px solid #dbe5eb; border-radius: 12px;
+    padding: 20px; min-width: 0; box-shadow: 0 2px 8px rgba(32,59,82,.05); }
+  .nav-tabs { gap: 4px; margin-bottom: 20px; }
+  .nav-tabs .nav-link { color: #24556b; font-weight: 600; border-radius: 7px 7px 0 0; }
+  .nav-tabs .nav-link.active { color: #fff; background: #24556b; border-color: #24556b; }
+  .tab-content h3 { color: #203b52; font-weight: 600; margin: 10px 0 18px; }
+  .tab-content h4 { color: #24556b; font-weight: 600; margin-top: 18px; }
+  .tab-content p { line-height: 1.6; }
+  .tab-content hr { border-color: #c9d9e2; margin: 24px 0; }
+  .tab-content pre { background: #f4f7fa; border: 1px solid #dbe5eb; padding: 12px; }
+  #record_count, #valid_count { font-weight: 600; padding: 3px 0; }
+  .shiny-plot-output { margin: 10px 0; }
+  .btn-primary { background: #24556b; border-color: #24556b; }
+  @media (max-width: 767px) { .app-header { padding: 18px; } .app-main { padding: 12px; } }
+"))),
 
-p("DATA 613 Final Project | Fall 2026"),
-
-tags$hr(),
+div(class = "app-header",
+    h1("U.S. Respiratory Disease Transmission Explorer"),
+    p("DATA 613 Final Project | Fall 2026")),
 
 sidebarLayout(
   
@@ -78,7 +100,7 @@ sidebarLayout(
   # Main content
   mainPanel(
     
-    tabsetPanel(
+    div(class = "app-main", tabsetPanel(
       
       # Overview tab
       tabPanel(
@@ -221,7 +243,7 @@ sidebarLayout(
         "Statistical Analysis",
         h3("Statistical Analysis"),
         p(
-          "These summaries and tests dynamically respond to your sidebar filters ",
+          "These summaries and analyses dynamically respond to your sidebar filters ",
           "(states, diseases, and date range). Rt measures relative transmission ",
           "growth over time rather than total case counts or severity."
         ),
@@ -398,7 +420,7 @@ sidebarLayout(
         )
       )
       
-    ),
+    )),
     
     width = 9
   )
