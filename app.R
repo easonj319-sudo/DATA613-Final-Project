@@ -275,6 +275,8 @@ sidebarLayout(
         h3("Interactive Data Explorer"),
         p("Explore cleaned daily CDC records using the sidebar filters. Search, sort, and browse the table below."),
         helpText("Blank numerical cells indicate unavailable estimates, not zero values."),
+        downloadButton("download_csv", "Download CSV", class = "btn-primary"),
+        helpText("Downloads all records matching the sidebar filters, including records on other pages. Table search and sorting do not affect the CSV."),
         DT::DTOutput("explorer_table")
       ),
 
@@ -434,6 +436,19 @@ output$explorer_table <- DT::renderDT({
                                scrollX = TRUE, language = list(emptyTable = "No records match the selected filters."))) %>%
     DT::formatRound(c("Rt", "Lower 95%", "Upper 95%", "Probability Growing"), 4)
 })
+
+# Download all records matching the sidebar filters
+output$download_csv <- downloadHandler(
+  filename = function() {
+    paste0("respiratory_data_", Sys.Date(), ".csv")
+  },
+  content = function(file) {
+    filtered_data() %>%
+      arrange(state_name, disease, target_date) %>%
+      readr::write_csv(file, na = "NA")
+  },
+  contentType = "text/csv"
+)
 
 # Display the number of selected records
 output$record_count <- renderText({
