@@ -6,6 +6,7 @@ library(tidyverse)
 library(bslib)
 library(lubridate)
 library(mgcv)
+library(DT)
 
 # Load cleaned CDC data
 respiratory_data <- read_csv(
@@ -268,6 +269,15 @@ sidebarLayout(
         plotOutput("stat_transition_plot", height = "400px")
       ),
       
+      # Interactive data explorer tab
+      tabPanel(
+        "Data Explorer",
+        h3("Interactive Data Explorer"),
+        p("Explore cleaned daily CDC records using the sidebar filters. Search, sort, and browse the table below."),
+        helpText("Blank numerical cells indicate unavailable estimates, not zero values."),
+        DT::DTOutput("explorer_table")
+      ),
+
       # Data and Ethics tab
       tabPanel(
         "Data and Ethics",
@@ -407,6 +417,22 @@ filtered_data <- reactive({
       target_date <= input$dates[2]
     )
   
+})
+
+# Interactive data table
+output$explorer_table <- DT::renderDT({
+  data <- filtered_data() %>%
+    arrange(state_name, disease, target_date) %>%
+    select(state_name, disease, target_date, median, lower_95,
+           upper_95, category, p_growing, origin_date, horizon, state_code) %>%
+    rename(State = state_name, Disease = disease, Date = target_date,
+           Rt = median, `Lower 95%` = lower_95, `Upper 95%` = upper_95,
+           Category = category, `Probability Growing` = p_growing,
+           `Origin Date` = origin_date, Horizon = horizon, `State Code` = state_code)
+  DT::datatable(data, rownames = FALSE, selection = "none",
+                options = list(pageLength = 10, lengthMenu = c(10, 25, 50, 100),
+                               scrollX = TRUE, language = list(emptyTable = "No records match the selected filters."))) %>%
+    DT::formatRound(c("Rt", "Lower 95%", "Upper 95%", "Probability Growing"), 4)
 })
 
 # Display the number of selected records
